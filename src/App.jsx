@@ -1,121 +1,95 @@
-import { useState } from 'react'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import heroImg from './assets/hero.png'
+﻿import { useEffect, useMemo, useState } from 'react'
 import './App.css'
+import AppLayout from './layouts/AppLayout'
+import CrudPage from './pages/CrudPage'
+import DashboardPage from './pages/DashboardPage'
+import DeliberationsPage from './pages/DeliberationsPage'
+import ExportsPage from './pages/ExportsPage'
+import ForbiddenPage from './pages/ForbiddenPage'
+import LoginPage from './pages/LoginPage'
+import NotFoundPage from './pages/NotFoundPage'
+import NotificationsPage from './pages/NotificationsPage'
+import ReclamationsPage from './pages/ReclamationsPage'
+import { canAccess, modules } from './data/appConfig'
+import { apiFetch, clearSession, getStoredUser } from './services/api'
+
+function getHashPath() {
+  return window.location.hash || '#/'
+}
 
 function App() {
-  const [count, setCount] = useState(0)
+  const [activePath, setActivePath] = useState(getHashPath())
+  const [user, setUser] = useState(getStoredUser())
+  const [checking, setChecking] = useState(Boolean(localStorage.getItem('token')))
+
+  useEffect(() => {
+    async function refreshUser() {
+      if (!localStorage.getItem('token')) {
+        setChecking(false)
+        return
+      }
+
+      try {
+        const me = await apiFetch('/api/auth/me')
+        localStorage.setItem('user', JSON.stringify(me))
+        setUser(me)
+      } catch {
+        clearSession()
+        setUser(null)
+      } finally {
+        setChecking(false)
+      }
+    }
+
+    refreshUser()
+  }, [])
+
+  useEffect(() => {
+    function handleHashChange() {
+      setActivePath(getHashPath())
+    }
+
+    window.addEventListener('hashchange', handleHashChange)
+    return () => window.removeEventListener('hashchange', handleHashChange)
+  }, [])
+
+  function logout() {
+    clearSession()
+    setUser(null)
+    window.location.hash = '#/'
+  }
+
+  const page = useMemo(() => {
+    if (!user) return null
+
+    const key = activePath.replace('#/', '')
+    if (activePath === '#/' || key === '') return <DashboardPage user={user} />
+    if (key === 'notifications') return <NotificationsPage user={user} />
+    if (key === 'reclamations') {
+      return canAccess(user.role, ['etudiant', 'scolarite']) ? <ReclamationsPage user={user} /> : <ForbiddenPage />
+    }
+    if (key === 'deliberations') {
+      return user.role === 'scolarite' ? <DeliberationsPage user={user} /> : <ForbiddenPage />
+    }
+    if (key === 'exports') return <ExportsPage user={user} />
+    if (modules[key]) {
+      return canAccess(user.role, modules[key].roles) ? <CrudPage module={modules[key]} user={user} /> : <ForbiddenPage />
+    }
+    return <NotFoundPage />
+  }, [activePath, user])
+
+  if (checking) {
+    return <main className="auth-screen"><div className="auth-card"><h1>Chargement</h1></div></main>
+  }
+
+  if (!user) {
+    return <LoginPage onLogin={setUser} />
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.jsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    <AppLayout activePath={activePath} user={user} onLogout={logout}>
+      {page}
+    </AppLayout>
   )
 }
 
